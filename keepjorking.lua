@@ -1,91 +1,14 @@
 lua
---[[
-  EZYA JerkOff Tool v2.0 – для R15
-  - Адаптивная анимация с отменой
-  - GUI с настройкой скорости и кнопкой удаления
-  - Сохранение при респавне
-  - Без дублирования окон
-]]
+-- EZYA JerkOff Tool (без GUI) - автоматически выдается при запуске и при респавне
 
 local player = game.Players.LocalPlayer
-local guiName = "EZYA_JerkOff_GUI"
+local toolName = "JerkOff"
+local attributeKey = "HasJerkOff"
 
--- Удаляем старый GUI, если есть
-local oldGui = player:FindFirstChild("PlayerGui"):FindFirstChild(guiName)
-if oldGui then oldGui:Destroy() end
-
-local gui = Instance.new("ScreenGui")
-gui.Name = guiName
-gui.Parent = player:WaitForChild("PlayerGui")
-
-local frame = Instance.new("Frame")
-frame.Size = UDim2.new(0, 240, 0, 150)
-frame.Position = UDim2.new(0.5, -120, 0.5, -75)
-frame.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
-frame.BackgroundTransparency = 0.2
-frame.Draggable = true
-frame.Active = true
-frame.Parent = gui
-
--- Заголовок
-local title = Instance.new("TextLabel")
-title.Size = UDim2.new(1, 0, 0, 25)
-title.Text = "JerkOff Control"
-title.TextColor3 = Color3.new(1, 0.8, 0.2)
-title.BackgroundTransparency = 1
-title.Font = Enum.Font.SourceSansBold
-title.TextSize = 18
-title.Parent = frame
-
--- Кнопка выдачи
-local giveBtn = Instance.new("TextButton")
-giveBtn.Size = UDim2.new(0, 180, 0, 35)
-giveBtn.Position = UDim2.new(0.5, -90, 0.5, -15)
-giveBtn.Text = "Выдать JerkOff"
-giveBtn.BackgroundColor3 = Color3.fromRGB(200, 50, 50)
-giveBtn.TextColor3 = Color3.new(1,1,1)
-giveBtn.Font = Enum.Font.SourceSansBold
-giveBtn.TextSize = 16
-giveBtn.Parent = frame
-
--- Кнопка удаления
-local removeBtn = Instance.new("TextButton")
-removeBtn.Size = UDim2.new(0, 100, 0, 25)
-removeBtn.Position = UDim2.new(0.5, -50, 1, -30)
-removeBtn.Text = "Удалить"
-removeBtn.BackgroundColor3 = Color3.fromRGB(80, 80, 80)
-removeBtn.TextColor3 = Color3.new(1,1,1)
-removeBtn.Font = Enum.Font.SourceSans
-removeBtn.TextSize = 14
-removeBtn.Parent = frame
-
--- Слайдер скорости
-local speedLabel = Instance.new("TextLabel")
-speedLabel.Size = UDim2.new(0, 80, 0, 20)
-speedLabel.Position = UDim2.new(0, 5, 1, -55)
-speedLabel.Text = "Скорость:"
-speedLabel.TextColor3 = Color3.new(1,1,1)
-speedLabel.BackgroundTransparency = 1
-speedLabel.Font = Enum.Font.SourceSans
-speedLabel.TextSize = 14
-speedLabel.Parent = frame
-
-local speedSlider = Instance.new("TextBox")
-speedSlider.Size = UDim2.new(0, 60, 0, 20)
-speedSlider.Position = UDim2.new(0, 90, 1, -55)
-speedSlider.Text = "0.15"
-speedSlider.TextColor3 = Color3.new(1,1,1)
-speedSlider.BackgroundColor3 = Color3.fromRGB(60,60,60)
-speedSlider.Font = Enum.Font.SourceSans
-speedSlider.TextSize = 14
-speedSlider.Parent = frame
-
--- Переменные анимации
-local currentAnimation = nil  -- таблица с методами остановки
-local animationSpeed = 0.15
-
--- Функция создания анимации (возвращает таблицу {stop, isRunning})
+-- Функция создания анимации
 local function createJerkAnimation(character, speed)
+    -- speed по умолчанию 0.15
+    speed = speed or 0.15
     local humanoid = character:FindFirstChild("Humanoid")
     if not humanoid then return nil end
 
@@ -96,7 +19,6 @@ local function createJerkAnimation(character, speed)
     local lLowerArm = character:FindFirstChild("LeftLowerArm")
     if not (upperTorso and rUpperArm and rLowerArm) then return nil end
 
-    -- Поиск Motor6D по двум частям
     local function findMotor(part0, part1)
         for _, m in pairs(part0:GetChildren()) do
             if m:IsA("Motor6D") and m.Part0 == part0 and m.Part1 == part1 then
@@ -112,7 +34,6 @@ local function createJerkAnimation(character, speed)
     local lElbow = lLowerArm and findMotor(lUpperArm, lLowerArm)
     if not (rShoulder and rElbow) then return nil end
 
-    -- Сохраняем исходные трансформы
     local origRSh = rShoulder.Transform
     local origREl = rElbow.Transform
     local origLSh = lShoulder and lShoulder.Transform
@@ -120,9 +41,8 @@ local function createJerkAnimation(character, speed)
 
     local tweenService = game:GetService("TweenService")
     local running = true
-    local tweens = {} -- для отмены
+    local tweens = {}
 
-    -- Функция остановки с возвратом
     local function stop(returnToOrig)
         running = false
         for _, t in pairs(tweens) do
@@ -144,7 +64,6 @@ local function createJerkAnimation(character, speed)
         end
     end
 
-    -- Основной цикл анимации
     spawn(function()
         local dir = 1
         while running do
@@ -171,10 +90,6 @@ local function createJerkAnimation(character, speed)
             wait(speed)
             dir = dir * -1
         end
-        -- По завершению цикла возврат (если не был вызван stop с false)
-        if running == false then
-            -- уже вызван stop, но чтобы избежать двойного возврата, проверяем флаг
-        end
     end)
 
     return {
@@ -183,21 +98,22 @@ local function createJerkAnimation(character, speed)
     }
 end
 
+local currentAnimation = nil
+
 -- Функция выдачи инструмента
 local function giveTool()
     local backpack = player:WaitForChild("Backpack")
     -- Проверяем, есть ли уже
     for _, item in pairs(backpack:GetChildren()) do
-        if item.Name == "JerkOff" then return end
+        if item.Name == toolName then return end
     end
 
     local tool = Instance.new("Tool")
-    tool.Name = "JerkOff"
+    tool.Name = toolName
     tool.RequiresHandle = false
     tool.CanBeDropped = false
     tool.Parent = backpack
 
-    -- События
     local function onEquipped()
         local char = player.Character
         if not char then return end
@@ -206,13 +122,10 @@ local function giveTool()
             currentAnimation.stop(true)
             currentAnimation = nil
         end
-        local speed = tonumber(speedSlider.Text) or 0.15
-        if speed < 0.05 then speed = 0.05 end
-        if speed > 0.5 then speed = 0.5 end
-        animationSpeed = speed
-        currentAnimation = createJerkAnimation(char, speed)
+        -- Создаём новую анимацию со скоростью 0.15
+        currentAnimation = createJerkAnimation(char, 0.15)
         if not currentAnimation then
-            -- если не удалось создать (R6 или что-то), просто ничего
+            -- если не удалось создать (R6 или что-то)
         end
     end
 
@@ -226,80 +139,26 @@ local function giveTool()
     tool.Equipped:Connect(onEquipped)
     tool.Unequipped:Connect(onUnequipped)
 
-    -- Запоминаем, что инструмент выдан
-    player:SetAttribute("HasJerkOff", true)
+    -- Устанавливаем атрибут, что инструмент выдан
+    player:SetAttribute(attributeKey, true)
 end
 
--- Кнопки
-giveBtn.MouseButton1Click:Connect(giveTool)
-
-removeBtn.MouseButton1Click:Connect(function()
-    local backpack = player:WaitForChild("Backpack")
-    for _, item in pairs(backpack:GetChildren()) do
-        if item.Name == "JerkOff" then
-            -- Останавливаем анимацию
-            if currentAnimation then
-                currentAnimation.stop(true)
-                currentAnimation = nil
-            end
-            item:Destroy()
-            player:SetAttribute("HasJerkOff", false)
-            break
-        end
-    end
-end)
-
--- Обновление скорости при вводе
-speedSlider.FocusLost:Connect(function()
-    local val = tonumber(speedSlider.Text)
-    if val then
-        if val < 0.05 then val = 0.05 end
-        if val > 0.5 then val = 0.5 end
-        speedSlider.Text = tostring(val)
-        animationSpeed = val
-        -- Если анимация работает, перезапускаем с новой скоростью
-        if currentAnimation and currentAnimation.isRunning() then
-            currentAnimation.stop(false) -- останавливаем без возврата
-            currentAnimation = nil
-            -- перезапускаем с новой скоростью через экипировку (имитируем)
-            local char = player.Character
-            if char then
-                local speed = tonumber(speedSlider.Text) or 0.15
-                animationSpeed = speed
-                currentAnimation = createJerkAnimation(char, speed)
-            end
-        end
-    else
-        speedSlider.Text = tostring(animationSpeed)
-    end
-end)
+-- Выдаём сразу при запуске
+giveTool()
 
 -- Восстановление при респавне
 player.CharacterAdded:Connect(function(char)
-    wait(0.5) -- ждём загрузки частей
-    if player:GetAttribute("HasJerkOff") then
+    wait(0.5) -- ждём загрузки
+    if player:GetAttribute(attributeKey) then
         local backpack = player:WaitForChild("Backpack")
         local has = false
         for _, item in pairs(backpack:GetChildren()) do
-            if item.Name == "JerkOff" then has = true; break end
+            if item.Name == toolName then has = true; break end
         end
         if not has then
             giveTool()
-        else
-            -- Если инструмент уже есть, но анимация не запущена – ничего
         end
     end
 end)
 
--- Если уже был выдан до респавна – выдаём сразу при запуске скрипта
-wait(1)
-if player:GetAttribute("HasJerkOff") then
-    local backpack = player:WaitForChild("Backpack")
-    local has = false
-    for _, item in pairs(backpack:GetChildren()) do
-        if item.Name == "JerkOff" then has = true; break end
-    end
-    if not has then
-        giveTool()
-    end
-end
+-- Также при респавне, если инструмент уже есть, но анимация не запущена автоматически, ничего не делаем, так как будет экипировка вручную
